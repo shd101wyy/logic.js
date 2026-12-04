@@ -12,15 +12,12 @@
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
-    "./global": "./dist/logic.global.js",
     "./package.json": "./package.json"
   },
   "files": [
     "dist"
   ],
-  "sideEffects": [
-    "./dist/logic.global.js"
-  ],
+  "sideEffects": false,
   "scripts": {
     "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true })\"",
     "build": "npm run clean && tsc -p tsconfig.build.json && npm run build:cjs && npm run build:iife",
