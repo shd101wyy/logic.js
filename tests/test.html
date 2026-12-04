@@ -1,19 +1,26 @@
-<html>
+<!doctype html>
+<html lang="en">
   <head>
-    <meta charset="utf-8">
+    <meta charset="utf-8" />
+    <title>logic.js browser smoke test</title>
   </head>
   <body>
-    <h2>Right click then click inspect  to see console</h2>
+    <h2>Open the console to see the results</h2>
+    <p>
+      This page loads the browser build from <code>../dist/logic.global.js</code>.
+      Run <code>npm run build</code> first if the file is missing.
+    </p>
+    <script src="../dist/logic.global.js"></script>
+    <script>
+      const { run, lvar, eq, and, or, membero } = logic
+
+      const x = lvar('x')
+      console.log('run(1, [x], eq(x, "hello world"))', run(1, [x], eq(x, 'hello world')))
+      console.log('run([x], membero(x, [1, 2, 3]))', run([x], membero(x, [1, 2, 3])))
+      console.log(
+        'run([x], or(eq(x, 1), and(eq(x, 2), eq(x, 2))))',
+        run([x], or(eq(x, 1), and(eq(x, 2), eq(x, 2)))),
+      )
+    </script>
   </body>
-  <script src="../lib/logic.js"></script>
-  <script>
-  console.log(`### LOGIC.js ###
-try run the following script:
-
-const {run, lvar, eq, and, or} = logic;
-var x = lvar('x');
-run(1, [x], eq(x, 'hello world'));
-
-`)
-  </script>
 </html>

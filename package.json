@@ -1,26 +1,61 @@
 {
   "name": "logic_js",
-  "version": "0.0.3",
-  "description": "JavaScript implementation of modified version of miniKanren",
-  "main": "lib/logic.js",
-  "directories": {
-    "doc": "docs",
-    "test": "tests"
+  "version": "0.1.0",
+  "description": "TypeScript implementation of a modified version of miniKanren, a logic programming language embedded in JavaScript",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./global": "./dist/logic.global.js",
+    "./package.json": "./package.json"
   },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "./dist/logic.global.js"
+  ],
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc -p tsconfig.build.json && npm run build:cjs && npm run build:iife",
+    "build:cjs": "esbuild src/index.ts --bundle --platform=node --format=cjs --target=node18 --outfile=dist/index.cjs --sourcemap",
+    "build:iife": "esbuild src/index.ts --bundle --platform=browser --format=iife --global-name=logic --target=es2017 --outfile=dist/logic.global.js --sourcemap",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify": "node scripts/verify-dist.mjs",
+    "prepublishOnly": "npm run build && npm run verify"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/shd101wyy/logic.js.git"
   },
   "keywords": [
-    "logic"
+    "logic",
+    "logic-programming",
+    "minikanren",
+    "prolog",
+    "relational",
+    "typescript"
   ],
   "author": "shd101wyy",
   "license": "MIT",
   "bugs": {
     "url": "https://github.com/shd101wyy/logic.js/issues"
   },
-  "homepage": "https://github.com/shd101wyy/logic.js#readme"
+  "homepage": "https://github.com/shd101wyy/logic.js#readme",
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
 }
