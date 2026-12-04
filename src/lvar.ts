@@ -7,8 +7,18 @@
 
 let lvarCounter = 0
 
+/**
+ * Cross-copy brand. When both the ESM and CJS builds of this package are
+ * loaded in one process, each has its own `LVar` class, so `instanceof`
+ * rejects variables created by the other copy. A registered symbol is
+ * shared across module instances, making `isLVar` work across both.
+ */
+const LVAR_BRAND = Symbol.for('logic_js.lvar')
+
 export class LVar<Id extends string = string> {
   readonly id: Id
+  /** @internal marks the object as a logic variable across package copies */
+  readonly [LVAR_BRAND] = true
 
   constructor(id: Id) {
     this.id = id
@@ -33,7 +43,11 @@ export function lvar<Id extends string = string>(id?: Id): LVar<Id> {
 }
 
 export function isLVar(x: unknown): x is LVar {
-  return x instanceof LVar
+  return (
+    typeof x === 'object' &&
+    x !== null &&
+    ((x as Record<symbol, unknown>)[LVAR_BRAND] === true || x instanceof LVar)
+  )
 }
 
 /** Reset the auto-generated id counter. Called by `run` for repeatable ids. */

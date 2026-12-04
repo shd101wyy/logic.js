@@ -39,21 +39,35 @@ export const run: Run = (...args: unknown[]): QueryResult[] => {
     goal = args[2] as GoalClause
   }
 
-  const queryVars = isLVar(vars) ? [vars] : vars
+  // `num` caps the result count. `0`, `NaN` and `undefined` yield no
+  // solutions, matching the original `while (num)` loop. The two-argument
+  // form passes -1 to mean "collect all", as does any negative value.
+  let remaining: number
+  if (num === -1 || num < 0) remaining = -1
+  else if (Number.isFinite(num) && num > 0) remaining = num
+  else remaining = 0
+
+  // Accept a single variable or any non-array value, matching the original
+  // `if (!(vars instanceof Array)) vars = [vars]` behavior.
+  const queryVars = Array.isArray(vars) ? vars : [vars]
   const results: QueryResult[] = []
 
   const sMap = new ImmutableMap<LVar, unknown>()
   const gen = resolveGoal(goal)(sMap)
 
-  while (num !== 0) {
+  while (remaining !== 0) {
     const res = gen.next()
     if (res.done) break
     const next = res.value
     if (next) {
-      if (num > 0) num--
-      const result: QueryResult = {}
+      if (remaining > 0) remaining--
+      // A null prototype avoids collisions with keys such as `__proto__`.
+      const result: QueryResult = Object.create(null)
       for (const v of queryVars) {
-        result[v.id] = deepwalk(v, next)
+        // The original keyed results with `r[v]`, which stringifies a non-LVar
+        // query such as `run(1, 5, goal)` to `{ "5": ... }`.
+        const key = isLVar(v) ? v.id : String(v)
+        result[key] = deepwalk(v, next)
       }
       results.push(result)
     }

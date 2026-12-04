@@ -43,7 +43,11 @@ const EXPECTED_EXPORTS = [
   'succeed',
   'unify',
   'walk',
+  // class and symbol exports checked separately below
 ]
+
+/** Non-function exports that must also be present. */
+const EXPECTED_VALUE_EXPORTS = ['ImmutableMap', 'LVar', 'DOT']
 
 let failures = 0
 
@@ -66,6 +70,20 @@ function assertApi(logic, label) {
   for (const name of EXPECTED_EXPORTS) {
     assert(typeof logic[name] === 'function', `${label} is missing export ${name}`)
   }
+  for (const name of EXPECTED_VALUE_EXPORTS) {
+    assert(logic[name] != null, `${label} is missing export ${name}`)
+  }
+  assert(typeof logic.DOT === 'symbol', `${label}'s DOT is not a symbol`)
+  assert(typeof logic.ImmutableMap === 'function', `${label}'s ImmutableMap is not a class`)
+}
+
+/** The default export must mirror the named exports (0.0.x interop). */
+function assertDefaultExport(mod, label) {
+  assert(mod.default, `${label} has no default export`)
+  for (const name of EXPECTED_EXPORTS) {
+    assert(typeof mod.default[name] === 'function', `${label} default export is missing ${name}`)
+  }
+  assert(mod.default.lvar === mod.lvar, `${label} default and named lvar differ`)
 }
 
 function assertWorks(logic, label) {
@@ -83,11 +101,31 @@ const require = createRequire(import.meta.url)
 const cjs = require(resolve(root, 'dist/index.cjs'))
 check('CommonJS require exposes the full API', () => assertApi(cjs, 'dist/index.cjs'))
 check('CommonJS require runs a query', () => assertWorks(cjs, 'dist/index.cjs'))
+check('CommonJS default export mirrors named exports', () =>
+  assertDefaultExport(cjs, 'dist/index.cjs'),
+)
 
 // ESM
 const esm = await import(resolve(root, 'dist/index.js'))
 check('ESM import exposes the full API', () => assertApi(esm, 'dist/index.js'))
 check('ESM import runs a query', () => assertWorks(esm, 'dist/index.js'))
+check('ESM default export mirrors named exports', () =>
+  assertDefaultExport(esm, 'dist/index.js'),
+)
+
+// Dual-package interop: variables and DOT must cross the ESM/CJS boundary.
+check('ESM and CJS share the LVar brand', () => {
+  assert(cjs.isLVar(esm.lvar('cross')), 'CJS isLVar rejected an ESM lvar')
+  assert(esm.isLVar(cjs.lvar('cross')), 'ESM isLVar rejected a CJS lvar')
+})
+check('ESM and CJS share the DOT symbol', () => {
+  assert(cjs.DOT === esm.DOT, 'DOT symbols differ between builds')
+})
+check('A CJS goal accepts an ESM logic variable', () => {
+  const x = esm.lvar('cross')
+  const result = cjs.run(1, [x], cjs.and(cjs.eq(x, 7)))
+  assert(JSON.stringify(result) === JSON.stringify([{ cross: 7 }]), 'cross-build query failed')
+})
 
 // Browser IIFE global, both the readable and minified builds
 function checkIIFE(file) {

@@ -44,6 +44,13 @@ describe('add', () => {
     const y = lvar('y')
     expect(run(1, [x], add(x, y, 5))).toEqual([])
   })
+
+  it('requires numeric operands, unlike the original coercing implementation', () => {
+    // 0.0.x used bare `a + b === c`, which accepted strings and booleans.
+    // The typed implementation rejects non-numbers; documented as a change.
+    expect(run(1, [lvar('x')], add('1', 2, '12'))).toEqual([])
+    expect(run(1, [lvar('x')], add(true, 1, 2))).toEqual([])
+  })
 })
 
 describe('sub, mul and div', () => {
