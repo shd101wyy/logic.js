@@ -6,6 +6,8 @@
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "jsdelivr": "./dist/logic.global.min.js",
+  "unpkg": "./dist/logic.global.min.js",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -20,9 +22,10 @@
   "sideEffects": false,
   "scripts": {
     "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true })\"",
-    "build": "npm run clean && tsc -p tsconfig.build.json && npm run build:cjs && npm run build:iife",
+    "build": "npm run clean && tsc -p tsconfig.build.json && npm run build:cjs && npm run build:iife && npm run build:iife:min",
     "build:cjs": "esbuild src/index.ts --bundle --platform=node --format=cjs --target=node18 --outfile=dist/index.cjs --sourcemap",
     "build:iife": "esbuild src/index.ts --bundle --platform=browser --format=iife --global-name=logic --target=es2017 --outfile=dist/logic.global.js --sourcemap",
+    "build:iife:min": "esbuild src/index.ts --bundle --platform=browser --format=iife --global-name=logic --target=es2017 --minify --outfile=dist/logic.global.min.js",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",

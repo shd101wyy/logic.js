@@ -45,17 +45,41 @@ CommonJS works too:
 const { lvar, run, eq } = require('logic_js')
 ```
 
-In the browser, load the IIFE build from `dist/logic.global.js` and use the
-`logic` global:
+In the browser, load the IIFE build and use the `logic` global.
+
+From a CDN — jsDelivr resolves `logic_js` to the minified build via the
+`jsdelivr` field in `package.json`:
 
 ```html
-<script src="node_modules/logic_js/dist/logic.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/logic_js/dist/logic.global.min.js"></script>
 <script>
   const { lvar, run, eq } = logic
   const x = lvar('x')
   console.log(run(1, [x], eq(x, 'hello world'))) // [{ x: 'hello world' }]
 </script>
 ```
+
+Pin an exact version for production, and use `npm/` with an explicit path so a
+future package change can't move the file:
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/logic_js@0.1.0/dist/logic.global.min.js"></script>
+```
+
+The same file is available from unpkg:
+
+```html
+<script src="https://unpkg.com/logic_js/dist/logic.global.min.js"></script>
+```
+
+Locally, after `npm install` (or `npm run build` in this repo):
+
+```html
+<script src="node_modules/logic_js/dist/logic.global.min.js"></script>
+```
+
+Both `dist/logic.global.js` (readable, with source map) and
+`dist/logic.global.min.js` (minified) define the same `logic` global.
 
 ## How `run` works
 
@@ -219,11 +243,44 @@ zero-argument function returning one.
 npm install
 npm run typecheck   # type-check src and tests
 npm test            # run the Vitest suite
-npm run build       # emit dist/ (ESM + CJS + browser IIFE + .d.ts)
+npm run build       # emit dist/ (ESM + CJS + IIFE + minified IIFE + .d.ts)
 npm run verify      # smoke-test all published entry points
 ```
 
 `tests/test.html` is a manual browser smoke test for the IIFE build.
+
+## Releasing
+
+Releases are published by GitHub Actions on a version tag, so no local publish
+step is needed.
+
+1. Bump the version (this updates `package.json` and `package-lock.json`):
+
+   ```sh
+   npm version minor --no-git-tag-version   # or major / patch
+   ```
+
+2. Commit the bump, open a PR, and merge it once CI is green.
+
+3. Tag the merge commit on `master` and push the tag:
+
+   ```sh
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+The `Release` workflow then verifies that the tag matches `package.json`,
+re-runs typecheck, tests, build and `verify`, publishes to npm with a
+provenance attestation, and creates a GitHub release.
+
+Prerequisite: an `NPM_TOKEN` repository secret containing an npm automation
+token with publish rights for `logic_js`.
+
+Publishing makes the minified bundle available on jsDelivr at:
+
+```
+https://cdn.jsdelivr.net/npm/logic_js@<version>/dist/logic.global.min.js
+```
 
 ## Migrating from 0.0.x
 
