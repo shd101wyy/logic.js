@@ -1,9 +1,9 @@
 # Relational (Logic) Programming using logic.js
-`logic.js` is a JavaScript implementation of modified version of miniKanren.
+`logic.js` is a TypeScript implementation of a modified version of miniKanren.
 
 `logic.js` introduces many useful functions (operators), and they can be loaded in `nodejs` like below:
 ```javascript
-const {lvar, eq, and, or, run} = require('logic.js')
+const {lvar, eq, and, or, run} = require('logic_js')
 ```
 
 Where `lvar` denotes `logic variable`  
@@ -30,14 +30,20 @@ The anonymous function can be written as `ES6 arrow function` like below.
 // #function
 ```
 
-Here comes the `run` function, which has 3 parameters.   
+Here comes the `run` function, which has two forms.
 ```javascript
 run(
   "The maximum length of resultant list",
   "List of logic variables that you want to query",
   "Goal"
 )
+
+run(
+  "List of logic variables that you want to query",
+  "Goal"
+)
 ```
+The second form collects every solution.
 
 ```javascript
 const q = lvar('q') // q
@@ -68,7 +74,7 @@ run(1, [q], (x=lvar(), z=lvar())=>
 ```javascript
 const y = lvar('y')
 run(1, [y], and(
-  (x=lvar(), y=lvar())=> and(eq(4, x), eq(x, y))
+  (x=lvar(), y=lvar())=> and(eq(4, x), eq(x, y)),
   eq(3, y)
 ))
 // [{y=>3}]
@@ -99,7 +105,9 @@ run(2, [x], or(
 
 I extend core miniKanren with the following operators.  
 ```javascript
-const {membero, neq, plus, minus} = require('logic.js')
+const {membero, appendo, conso, firsto, resto, emptyo,
+       numbero, stringo, arrayo,
+       add, sub, mul, div, lt, le, gt, ge} = require('logic_js')
 ```
 
 It is very easy to define `fact` and `rules` using `logic.js` library.  
@@ -107,7 +115,7 @@ The code below defines a fact `parent`.
 
 ```javascript
 // FACT
-const parents = facts(
+const parent = facts(
   ['Steve', 'Bob'],      // Steve is Bob's parent
   ['Steve', 'Henry'],    // Steve is Henry's parent
   ['Henry', 'Alice']    // Henry is Alice's parent

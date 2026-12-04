@@ -5,7 +5,7 @@ The **logic.js** library
 My implementation is a slightly modifed version of miniKanren
 </aside>
 
-```{javascript require:['../lib/logic.js'], id:"j1r4lpyx", hide:true}
+```{javascript require:['../dist/logic.global.js'], id:"j1r4lpyx", hide:true}
 const { lvar, run, and, or, eq, facts,
                 conso, firsto, resto, emptyo, membero, appendo,
                 numbero, stringo, arrayo,
@@ -931,7 +931,7 @@ function anyo(goal) {
 <!-- slide vertical:true -->
 # Github  
 You can find the sourcecode of `logic.js` at   
-https://github.com/shd101wyy/logic.js/blob/master/lib/logic.js
+https://github.com/shd101wyy/logic.js/blob/master/src
 
 ## References
 * [microLogic](http://mullr.github.io/micrologic/literate.html)

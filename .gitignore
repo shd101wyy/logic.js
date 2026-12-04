@@ -1,1 +1,12 @@
 *.pl
+
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.DS_Store
+
+.v2c/
+.video_agent/
+
+.zcode/
