@@ -7,6 +7,7 @@
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createHighlighter } from 'shiki'
 import { displaySource, EXAMPLE_NAMES, SECTIONS } from '../docs/examples.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -16,6 +17,23 @@ const PACKAGE = JSON.parse(
   (await import('node:fs')).readFileSync(resolve(root, 'package.json'), 'utf8'),
 )
 const VERSION = PACKAGE.version
+
+/**
+ * Highlighting happens at build time and the result is inlined as plain HTML
+ * with `--shiki-dark` custom properties, so the page ships no highlighter and
+ * switches theme with CSS alone.
+ */
+const highlighter = await createHighlighter({
+  themes: ['github-light', 'github-dark'],
+  langs: ['javascript', 'bash', 'html'],
+})
+
+function highlight(code, lang = 'javascript') {
+  return highlighter.codeToHtml(code, {
+    lang,
+    themes: { light: 'github-light', dark: 'github-dark' },
+  })
+}
 
 function escapeHtml(text) {
   return text
@@ -50,7 +68,7 @@ function renderExample(sectionId, example) {
           <article class="example" id="${escapeHtml(example.id)}">
             <h3>${escapeHtml(example.title)}</h3>
             <div class="code">
-              <pre><code class="js">${escapeHtml(displaySource(example.body))}</code></pre>
+              ${highlight(displaySource(example.body))}
               <div class="code-actions">
                 <button type="button" class="run" data-example="${escapeHtml(example.id)}">Run</button>
               </div>
@@ -78,8 +96,49 @@ function renderNav() {
         <li><a href="#overview">Overview</a></li>
         <li><a href="#core-model">Core model</a></li>
 ${items}
+        <li><a href="#playground">Playground</a></li>
         <li><a href="#api">API</a></li>
         <li><a href="#install">Install</a></li>`
+}
+
+/**
+ * The playground runs user code in a terminateable Web Worker. An unbounded
+ * goal such as `anyo(eq(x, 1))` would otherwise freeze the page, so the worker
+ * can be killed after a timeout and restarted for the next run.
+ */
+function renderPlayground() {
+  const starter = [
+    "const x = lvar('x')",
+    "const y = lvar('y')",
+    '',
+    'return run([x, y], appendo(x, y, [1, 2, 3]))',
+  ].join('\n')
+
+  return `
+        <section id="playground">
+          <h2>Playground</h2>
+          <p>
+            Write a script and run it. The last expression should be a
+            <code>return</code> statement; whatever it returns is printed.
+            All library exports are already in scope.
+          </p>
+          <div class="playground">
+            <div class="playground-input">
+              <label class="visually-hidden" for="playground-code">Playground script</label>
+              <textarea id="playground-code" spellcheck="false" autocomplete="off" autocapitalize="off">${escapeHtml(starter)}</textarea>
+              <div class="playground-actions">
+                <button type="button" id="playground-run" class="primary">Run</button>
+                <button type="button" id="playground-reset">Reset</button>
+                <span class="playground-status" id="playground-status" role="status"></span>
+              </div>
+            </div>
+            <pre class="result playground-output" id="playground-output" aria-live="polite">Press Run to execute.</pre>
+          </div>
+          <p class="muted">
+            Runs locally in a Web Worker with a 2&nbsp;second limit, so an
+            infinite goal cannot lock up the page. Nothing is uploaded.
+          </p>
+        </section>`
 }
 
 const html = `<!doctype html>
@@ -193,6 +252,8 @@ ${renderNav()}
 
 ${renderSections()}
 
+${renderPlayground()}
+
         <section id="api">
           <h2>API</h2>
           <p>
@@ -214,16 +275,16 @@ ${API_ROWS.map(
 
         <section id="install">
           <h2>Install</h2>
-          <pre class="snippet"><code>npm install logic_js</code></pre>
+          <div class="snippet">${highlight('npm install logic_js', 'bash')}</div>
           <p>Node.js, both module systems:</p>
-          <pre class="snippet"><code>import { lvar, run, eq } from 'logic_js'
-// or
-const { lvar, run, eq } = require('logic_js')</code></pre>
+          <div class="snippet">${highlight(
+            "import { lvar, run, eq } from 'logic_js'\n// or\nconst { lvar, run, eq } = require('logic_js')",
+          )}</div>
           <p>In the browser, load the global build:</p>
-          <pre class="snippet"><code>&lt;script src="https://cdn.jsdelivr.net/npm/logic_js/dist/logic.global.min.js"&gt;&lt;/script&gt;
-&lt;script&gt;
-  const { lvar, run, eq } = logic
-&lt;/script&gt;</code></pre>
+          <div class="snippet">${highlight(
+            '<script src="https://cdn.jsdelivr.net/npm/logic_js/dist/logic.global.min.js"></script>\n<script>\n  const { lvar, run, eq } = logic\n</script>',
+            'html',
+          )}</div>
           <p class="muted">
             Each snippet on this page is verified against this build by
             <code>npm run check:docs</code>.
@@ -423,6 +484,96 @@ th, td { text-align: left; padding: .5rem .65rem; border-bottom: 1px solid var(-
 th { font-size: .82rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .snippet { background: var(--panel); }
 .muted { color: var(--muted); font-size: .92rem; }
+
+/* Shiki emits inline light colors plus --shiki-dark custom properties. */
+.shiki span { color: var(--shiki-light); }
+@media (prefers-color-scheme: dark) {
+  .shiki,
+  .shiki span {
+    color: var(--shiki-dark) !important;
+    background-color: var(--shiki-dark-bg) !important;
+  }
+}
+.shiki {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: .9rem 1rem;
+  overflow-x: auto;
+  font-size: .85rem;
+  line-height: 1.55;
+  margin: .5rem 0;
+}
+.snippet .shiki { margin: 0; }
+
+/* Playground */
+.playground {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.playground-input { display: flex; flex-direction: column; gap: .5rem; }
+#playground-code {
+  width: 100%;
+  min-height: 15rem;
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: .85rem;
+  line-height: 1.55;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: .9rem 1rem;
+  tab-size: 2;
+}
+#playground-code:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.playground-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.playground-actions button {
+  font: inherit;
+  font-size: .82rem;
+  font-weight: 600;
+  padding: .35rem .85rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+.playground-actions button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.playground-actions button:disabled { opacity: .55; cursor: progress; }
+.playground-actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.playground-status { font-size: .82rem; color: var(--muted); }
+.playground-output {
+  margin: 0;
+  min-height: 15rem;
+  max-height: 26rem;
+  overflow: auto;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+@media (max-width: 860px) {
+  .playground { grid-template-columns: 1fr; }
+}
 footer {
   margin-top: 3rem;
   padding-top: 1rem;
@@ -481,7 +632,129 @@ const app = `(function () {
       }
     })
   })
+
+  // ---- Playground -------------------------------------------------------
+  // User code runs in a dedicated worker so an unbounded goal can be killed
+  // without freezing the page.
+  var LIMIT_MS = 2000
+  var codeEl = document.getElementById('playground-code')
+  var runEl = document.getElementById('playground-run')
+  var resetEl = document.getElementById('playground-reset')
+  var statusEl = document.getElementById('playground-status')
+  var outputEl = document.getElementById('playground-output')
+  var starterSource = codeEl.value
+  var worker = null
+  var timer = null
+
+  function disposeWorker() {
+    if (worker) {
+      worker.terminate()
+      worker = null
+    }
+    if (timer) {
+      clearTimeout(timer)
+      timer = null
+    }
+  }
+
+  function setStatus(text) {
+    statusEl.textContent = text || ''
+  }
+
+  function finish(className, text) {
+    disposeWorker()
+    outputEl.textContent = text
+    outputEl.className = 'result playground-output ' + className
+    runEl.disabled = false
+    setStatus('')
+  }
+
+  runEl.addEventListener('click', function () {
+    var source = codeEl.value
+    disposeWorker()
+    runEl.disabled = true
+    setStatus('running…')
+    outputEl.className = 'result playground-output'
+    outputEl.textContent = 'Running…'
+
+    worker = new Worker('playground-worker.js')
+    worker.onmessage = function (event) {
+      var data = event.data
+      if (data.ok) {
+        finish('ok', data.text)
+      } else {
+        finish('err', data.text)
+      }
+    }
+    worker.onerror = function (event) {
+      finish('err', 'Error: ' + (event.message || 'worker failed'))
+    }
+    worker.postMessage({ source: source })
+    timer = setTimeout(function () {
+      finish('err', 'Stopped: exceeded ' + LIMIT_MS + ' ms.\\nAn unbounded goal such as anyo(eq(x, 1)) never finishes.')
+    }, LIMIT_MS)
+  })
+
+  resetEl.addEventListener('click', function () {
+    disposeWorker()
+    codeEl.value = starterSource
+    outputEl.textContent = 'Press Run to execute.'
+    outputEl.className = 'result playground-output'
+    runEl.disabled = false
+    setStatus('')
+  })
+
+  // Ctrl/Cmd+Enter runs the playground from the textarea.
+  codeEl.addEventListener('keydown', function (event) {
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+      event.preventDefault()
+      runEl.click()
+    }
+  })
 })()
+`
+
+/**
+ * Worker body: compile and execute the user's script with the library in
+ * scope. Kept as a separate file so GitHub Pages serves it as its own asset.
+ */
+const worker = `'use strict'
+
+var NAMES = ${JSON.stringify(EXAMPLE_NAMES)}
+var DESTRUCTURE = 'const { ' + NAMES.join(', ') + ' } = logic\\n'
+var logic = null
+
+function format(value) {
+  if (value === undefined) return 'undefined'
+  try {
+    return JSON.stringify(value, null, 2)
+  } catch (error) {
+    return String(value)
+  }
+}
+
+self.onmessage = function (event) {
+  var source = event.data.source
+
+  // The worker loads the IIFE build, which assigns a global; inside a worker
+  // that global object is 'self', so read it from there.
+  if (!logic) {
+    logic = self.logic
+  }
+
+  try {
+    // eslint-disable-next-line no-new-func
+    var fn = new Function('logic', DESTRUCTURE + source)
+    self.postMessage({ ok: true, text: format(fn(logic)) })
+  } catch (error) {
+    self.postMessage({
+      ok: false,
+      text: 'Error: ' + (error && error.message ? error.message : String(error)),
+    })
+  }
+}
+
+importScripts('logic.global.min.js')
 `
 
 rmSync(out, { recursive: true, force: true })
@@ -489,6 +762,7 @@ mkdirSync(out, { recursive: true })
 writeFileSync(resolve(out, 'index.html'), html)
 writeFileSync(resolve(out, 'styles.css'), css)
 writeFileSync(resolve(out, 'app.js'), app)
+writeFileSync(resolve(out, 'playground-worker.js'), worker)
 cpSync(
   resolve(root, 'dist/logic.global.min.js'),
   resolve(out, 'logic.global.min.js'),
