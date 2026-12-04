@@ -80,6 +80,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: dist
+          path: dist
 
       - name: Verify dist entry points
         run: node scripts/verify-dist.mjs
