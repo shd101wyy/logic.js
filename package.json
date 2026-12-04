@@ -31,6 +31,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "verify": "node scripts/verify-dist.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
+    "build:site": "node scripts/build-site.mjs",
     "prepack": "npm run build",
     "prepare": "npm run build",
     "prepublishOnly": "npm run build && npm run verify"

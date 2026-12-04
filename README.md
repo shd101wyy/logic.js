@@ -6,6 +6,8 @@ A TypeScript implementation of a modified version of
 [miniKanren](http://minikanren.org/), a logic programming language embedded in
 JavaScript.
 
+📖 **[Guided tour with runnable examples →](https://shd101wyy.github.io/logic.js/)**
+
 Logic programs describe *relations* instead of functions: you state what must
 be true and let `run` search for the values that make it true. The library is
 small (a few hundred lines), typed, and ships both ESM and CommonJS builds.
@@ -245,9 +247,22 @@ npm run typecheck   # type-check src and tests
 npm test            # run the Vitest suite
 npm run build       # emit dist/ (ESM + CJS + IIFE + minified IIFE + .d.ts)
 npm run verify      # smoke-test all published entry points
+npm run check:docs  # execute every docs example against the build
+npm run build:site  # generate the static docs site in _site/
 ```
 
 `tests/test.html` is a manual browser smoke test for the IIFE build.
+
+### Documentation site
+
+The guided tour at
+[shd101wyy.github.io/logic.js](https://shd101wyy.github.io/logic.js/) is
+generated from `docs/examples.js` by `scripts/build-site.mjs`. Every snippet is
+executed against `dist/` by `npm run check:docs`, which CI runs, so the site
+cannot drift from the library.
+
+The `.github/workflows/pages.yml` workflow rebuilds and deploys the site on
+every push to `master`.
 
 ## Releasing
 

@@ -48,6 +48,9 @@ jobs:
       - name: Verify dist entry points
         run: npm run verify
 
+      - name: Check documentation examples
+        run: npm run check:docs
+
       - name: Upload build
         if: matrix.node == 22
         uses: actions/upload-artifact@v7
