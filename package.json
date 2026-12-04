@@ -1,6 +1,6 @@
 {
   "name": "logic_js",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TypeScript implementation of a modified version of miniKanren, a logic programming language embedded in JavaScript",
   "type": "module",
   "main": "./dist/index.cjs",
