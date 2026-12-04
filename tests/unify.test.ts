@@ -134,4 +134,13 @@ describe('unify', () => {
     expect(unify(1, 2, emptyMap())).toBeNull()
     expect(unify('a', 1, emptyMap())).toBeNull()
   })
+
+  it('treats an explicit undefined binding as bound', () => {
+    const x = lvar('x')
+    const sMap = unify(x, undefined, emptyMap())
+    expect(sMap).not.toBeNull()
+    expect(walk(x, sMap!)).toBeUndefined()
+    // Because `x` is bound to undefined, it no longer unifies with 1.
+    expect(unify(x, 1, sMap!)).toBeNull()
+  })
 })
