@@ -286,9 +286,27 @@ https://cdn.jsdelivr.net/npm/logic_js@<version>/dist/logic.global.min.js
 
 - The package is now written in TypeScript and ships its own types.
 - `lib/logic.js` was replaced by the `dist/` build. Browser users should load
-  `dist/logic.global.js`; Node users should `require('logic_js')` or
-  `import ... from 'logic_js'` instead of deep-importing a file.
-- The public API is unchanged; all 0.0.x exports still exist.
+  `dist/logic.global.js` or `dist/logic.global.min.js`; Node users should
+  `require('logic_js')` or `import ... from 'logic_js'` instead of
+  deep-importing a file.
+- All 0.0.x exports still exist, and both named and default imports work:
+
+  ```ts
+  import logic, { lvar, run, eq } from 'logic_js'
+  const { lvar: lvar2 } = logic
+  ```
+
+- **Arithmetic is stricter.** `add`, `sub`, `mul` and `div` now require
+  numeric operands. 0.0.x used bare JS operators for the ground case, so
+  `add('1', 2, '12')` or `add(true, 1, 2)` used to succeed; they now fail.
+- **`eq(x, undefined)` now keeps `x` bound.** 0.0.x treated `undefined` as
+  "unbound" and silently dropped the binding.
+- `run` with a `num` of `0`, `NaN` or `undefined` returns `[]` (unchanged),
+  and a negative `num` collects every solution (unchanged).
+- `conso` throws a descriptive `TypeError` if `rest` is neither an array nor a
+  logic variable, instead of a bare "not iterable" error.
+- Results are returned on a null-prototype object, so an lvar id of
+  `__proto__` is preserved as a real key.
 
 ## License
 

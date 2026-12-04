@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   deepwalk,
+  DOT,
   ImmutableMap,
   lvar,
   unify,
@@ -72,10 +73,20 @@ describe('deepwalk', () => {
     expect(deepwalk([x, 2], sMap)).toEqual([1, 2])
   })
 
-  it('expands improper lists', () => {
-    const x = lvar('x')
-    const sMap = emptyMap().set(x, 1)
-    expect(deepwalk([0], sMap)).toEqual([0])
+  it('expands an improper list whose tail is bound', () => {
+    const tail = lvar('tail')
+    const sMap = emptyMap().set(tail, [2, 3])
+    expect(deepwalk([1, DOT, tail], sMap)).toEqual([1, 2, 3])
+  })
+
+  it('expands an improper list whose tail is a single value', () => {
+    const tail = lvar('tail')
+    const sMap = emptyMap().set(tail, 2)
+    expect(deepwalk([1, DOT, tail], sMap)).toEqual([1, 2])
+  })
+
+  it('leaves a plain array without DOT untouched', () => {
+    expect(deepwalk([0], emptyMap())).toEqual([0])
   })
 })
 
@@ -142,5 +153,26 @@ describe('unify', () => {
     expect(walk(x, sMap!)).toBeUndefined()
     // Because `x` is bound to undefined, it no longer unifies with 1.
     expect(unify(x, 1, sMap!)).toBeNull()
+  })
+
+  it('unifies an improper list against a concrete list (x-side DOT)', () => {
+    const rest = lvar('rest')
+    const sMap = unify([1, DOT, rest], [1, 2, 3], emptyMap())
+    expect(sMap).not.toBeNull()
+    expect(deepwalk(rest, sMap!)).toEqual([2, 3])
+  })
+
+  it('unifies a concrete list against an improper list (y-side DOT)', () => {
+    const rest = lvar('rest')
+    const sMap = unify([1, 2, 3], [1, DOT, rest], emptyMap())
+    expect(sMap).not.toBeNull()
+    expect(deepwalk(rest, sMap!)).toEqual([2, 3])
+  })
+
+  it('unifies an empty improper tail', () => {
+    const rest = lvar('rest')
+    const sMap = unify([1, DOT, rest], [1], emptyMap())
+    expect(sMap).not.toBeNull()
+    expect(deepwalk(rest, sMap!)).toEqual([])
   })
 })

@@ -1,6 +1,6 @@
 {
   "name": "logic_js",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TypeScript implementation of a modified version of miniKanren, a logic programming language embedded in JavaScript",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -12,7 +12,8 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "require": "./dist/index.cjs",
+      "default": "./dist/index.js"
     },
     "./package.json": "./package.json"
   },
@@ -30,6 +31,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "verify": "node scripts/verify-dist.mjs",
+    "prepack": "npm run build",
+    "prepare": "npm run build",
     "prepublishOnly": "npm run build && npm run verify"
   },
   "repository": {

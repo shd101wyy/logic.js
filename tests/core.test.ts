@@ -7,9 +7,11 @@ import {
   facts,
   isLVar,
   lvar,
+  membero,
   or,
   run,
   succeed,
+  type Goal,
 } from '../src/index.js'
 
 describe('lvar', () => {
@@ -89,6 +91,48 @@ describe('run & eq', () => {
     const x = lvar()
     expect(run(1, [x], eq(x, 'hello'))).toEqual([{ '~.0': 'hello' }])
   })
+
+  it('returns unbound query variables as LVar instances', () => {
+    const x = lvar('x')
+    const results = run(1, [x], succeed())
+    expect(results).toHaveLength(1)
+    expect(isLVar(results[0].x)).toBe(true)
+  })
+
+  describe('argument handling', () => {
+    it('treats 0, NaN and undefined num as "no solutions"', () => {
+      const x = lvar('x')
+      expect(run(0, [x], eq(x, 1))).toEqual([])
+      expect(run(NaN, [x], eq(x, 1))).toEqual([])
+      expect(run(undefined as unknown as number, [x], eq(x, 1))).toEqual([])
+    })
+
+    it('does not loop forever on a non-finite count with an infinite goal', () => {
+      const x = lvar('x')
+      expect(() => run(NaN, [x], anyo(eq(x, 1)))).not.toThrow()
+      expect(run(NaN, [x], anyo(eq(x, 1)))).toEqual([])
+    })
+
+    it('collects every solution for a negative count', () => {
+      const x = lvar('x')
+      expect(run(-1, [x], or(eq(x, 1), eq(x, 2)))).toEqual([{ x: 1 }, { x: 2 }])
+    })
+
+    it('wraps a non-array query variable', () => {
+      const x = lvar('x')
+      expect(run(1, x, eq(x, 'v'))).toEqual([{ x: 'v' }])
+    })
+
+    it('keys results by String(value) for non-variable queries', () => {
+      expect(run(1, 5 as never, eq(5, 5))).toEqual([{ 5: 5 } as never])
+    })
+
+    it('preserves a __proto__ query id', () => {
+      const x = lvar('__proto__')
+      const results = run(1, [x], eq(x, 1))
+      expect(Object.prototype.hasOwnProperty.call(results[0], '__proto__')).toBe(true)
+    })
+  })
 })
 
 describe('and', () => {
@@ -141,6 +185,41 @@ describe('or', () => {
     const goal = or(1, eq(x, 1), eq(x, 2))
     expect(run([x], goal)).toEqual([{ x: 1 }])
     expect(run([x], goal)).toEqual([{ x: 1 }])
+  })
+
+  it('stops mid-clause when the count is reached', () => {
+    const x = lvar('x')
+    expect(run([x], or(2, membero(x, [1, 2, 3])))).toEqual([{ x: 1 }, { x: 2 }])
+  })
+
+  it('counts solutions across clauses', () => {
+    const x = lvar('x')
+    expect(run([x], or(2, eq(x, 1), eq(x, 2), eq(x, 3)))).toEqual([
+      { x: 1 },
+      { x: 2 },
+    ])
+  })
+
+  it('treats a count of 0 as unlimited', () => {
+    const x = lvar('x')
+    expect(run([x], or(0, eq(x, 1), eq(x, 2)))).toEqual([{ x: 1 }, { x: 2 }])
+  })
+})
+
+describe('goal argument forms', () => {
+  it('accepts a plain (non-generator) goal function', () => {
+    const x = lvar('x')
+    const goal: Goal = (sMap) =>
+      (function* () {
+        yield sMap
+      })()
+    expect(run(1, [x], and(eq(x, 1), goal))).toEqual([{ x: 1 }])
+  })
+
+  it('accepts a zero-argument thunk returning a goal', () => {
+    const x = lvar('x')
+    const thunk = () => eq(x, 2)
+    expect(run(1, [x], thunk)).toEqual([{ x: 2 }])
   })
 })
 

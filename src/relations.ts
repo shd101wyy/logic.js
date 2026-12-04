@@ -8,12 +8,25 @@ import { DOT, type Term } from './term.js'
  *
  * When `rest` is a logic variable the list is constructed as an improper list
  * `[first, DOT, rest]`, which `deepwalk` expands once `rest` is bound.
+ * Otherwise `rest` must be an array; any other value is a programming error
+ * and throws rather than failing the goal, since it cannot be a list.
  */
 export function conso(first: Term, rest: Term, out: Term): Goal {
   if (isLVar(rest)) {
     return eq([first, DOT, rest], out)
   }
-  return eq([first, ...(rest as Term[])], out)
+  if (!Array.isArray(rest)) {
+    throw new TypeError(
+      `conso: rest must be an array or a logic variable, received ${describe(rest)}`,
+    )
+  }
+  return eq([first, ...rest], out)
+}
+
+function describe(value: unknown): string {
+  if (value === null) return 'null'
+  if (Array.isArray(value)) return 'an array'
+  return typeof value
 }
 
 /** `firsto(first, out)` succeeds when `first` is the head of `out`. */

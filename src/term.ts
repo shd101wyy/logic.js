@@ -12,8 +12,14 @@ export type Term = unknown
 /** A substitution map from logic variables to terms. */
 export type Substitution = ImmutableMap<LVar, Term>
 
-/** Marks the tail of an improper list such as `[1, dot, rest]`. */
-export const DOT: unique symbol = Symbol('logic.js/dot')
+/**
+ * Marks the tail of an improper list such as `[1, dot, rest]`.
+ *
+ * Registered symbols are shared across module instances, so lists built by
+ * one copy of this package (for example the CJS build) unify correctly when
+ * read by another (the ESM build).
+ */
+export const DOT: symbol = Symbol.for('logic.js/dot')
 
 export function isArray(x: Term): x is Term[] {
   return Array.isArray(x)

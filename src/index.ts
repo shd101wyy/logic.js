@@ -47,3 +47,47 @@ export {
   deepwalk,
   unify,
 }
+
+/**
+ * Default export mirroring the 0.0.x `module.exports` object, so
+ * `import logic from 'logic_js'` and transpiled `esModuleInterop` consumers
+ * keep working.
+ */
+const logic = {
+  LVar,
+  isLVar,
+  lvar,
+  run,
+  and,
+  or,
+  eq,
+  succeed,
+  fail,
+  facts,
+  conso,
+  firsto,
+  resto,
+  emptyo,
+  membero,
+  appendo,
+  anyo,
+  add,
+  sub,
+  mul,
+  div,
+  lt,
+  le,
+  gt,
+  ge,
+  numbero,
+  stringo,
+  arrayo,
+  ImmutableMap,
+  DOT,
+  isArray,
+  walk,
+  deepwalk,
+  unify,
+}
+
+export default logic
