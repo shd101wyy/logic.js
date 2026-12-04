@@ -89,19 +89,24 @@ const esm = await import(resolve(root, 'dist/index.js'))
 check('ESM import exposes the full API', () => assertApi(esm, 'dist/index.js'))
 check('ESM import runs a query', () => assertWorks(esm, 'dist/index.js'))
 
-// Browser IIFE global
-const globalSource = readFileSync(resolve(root, 'dist/logic.global.js'), 'utf8')
-const sandbox = { console, Symbol, Map, Array, Object, JSON, Error, TypeError }
-sandbox.window = sandbox
-sandbox.globalThis = sandbox
-vm.createContext(sandbox)
-vm.runInContext(globalSource, sandbox, { filename: 'dist/logic.global.js' })
-const globalLogic = sandbox.logic ?? sandbox.window.logic
-check('IIFE build defines a global', () => {
-  assert(globalLogic && typeof globalLogic === 'object', 'global `logic` was not defined')
-  assertApi(globalLogic, 'logic.global.js')
-  assertWorks(globalLogic, 'logic.global.js')
-})
+// Browser IIFE global, both the readable and minified builds
+function checkIIFE(file) {
+  const source = readFileSync(resolve(root, file), 'utf8')
+  const sandbox = { console, Symbol, Map, Array, Object, JSON, Error, TypeError }
+  sandbox.window = sandbox
+  sandbox.globalThis = sandbox
+  vm.createContext(sandbox)
+  vm.runInContext(source, sandbox, { filename: file })
+  const logic = sandbox.logic ?? sandbox.window.logic
+  check(`IIFE build defines a global (${file})`, () => {
+    assert(logic && typeof logic === 'object', `${file} did not define global \`logic\``)
+    assertApi(logic, file)
+    assertWorks(logic, file)
+  })
+}
+
+checkIIFE('dist/logic.global.js')
+checkIIFE('dist/logic.global.min.js')
 
 // Type declarations
 const dts = readFileSync(resolve(root, 'dist/index.d.ts'), 'utf8')
