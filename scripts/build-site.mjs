@@ -1,0 +1,499 @@
+/**
+ * Generate the static documentation site into `_site/`.
+ *
+ * The site is a self-contained set of static files, so it can be served by
+ * GitHub Pages (or any static host) with no build step at request time.
+ */
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { displaySource, EXAMPLE_NAMES, SECTIONS } from '../docs/examples.js'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const out = resolve(root, '_site')
+
+const PACKAGE = JSON.parse(
+  (await import('node:fs')).readFileSync(resolve(root, 'package.json'), 'utf8'),
+)
+const VERSION = PACKAGE.version
+
+function escapeHtml(text) {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+const API_ROWS = [
+  ['lvar(id?)', 'Create a logic variable.'],
+  ['run(num, vars, goal) / run(vars, goal)', 'Run a goal and collect solutions.'],
+  ['eq(x, y)', 'Unify two terms.'],
+  ['and(...goals)', 'Conjunction: every goal must succeed.'],
+  ['or(...goals) / or(count, ...goals)', 'Disjunction; an optional count caps it.'],
+  ['succeed() / fail()', 'Goals that always succeed or fail.'],
+  ['facts(...rows)', 'Build a relation from ground rows.'],
+  ['conso(first, rest, out)', 'out is [first, ...rest].'],
+  ['firsto(first, out) / resto(rest, out)', 'Head and tail of a list.'],
+  ['emptyo(x)', 'x is the empty list.'],
+  ['membero(x, arr)', 'x is an element of arr.'],
+  ['appendo(a, b, out)', 'out is a followed by b.'],
+  ['anyo(goal)', 'Repeat goal forever.'],
+  ['add(a, b, c) / sub(a, b, c)', 'a + b = c, a - b = c.'],
+  ['mul(a, b, c) / div(a, b, c)', 'a * b = c, a / b = c.'],
+  ['lt, le, gt, ge', 'Numeric comparisons.'],
+  ['numbero(x), stringo(x), arrayo(x)', 'Type constraints on the resolved value.'],
+]
+
+function renderExample(sectionId, example) {
+  return `
+          <article class="example" id="${escapeHtml(example.id)}">
+            <h3>${escapeHtml(example.title)}</h3>
+            <div class="code">
+              <pre><code class="js">${escapeHtml(displaySource(example.body))}</code></pre>
+              <div class="code-actions">
+                <button type="button" class="run" data-example="${escapeHtml(example.id)}">Run</button>
+              </div>
+            </div>
+            <pre class="result" data-result-for="${escapeHtml(example.id)}" hidden></pre>
+          </article>`
+}
+
+function renderSections() {
+  return SECTIONS.map(
+    (section) => `
+      <section id="${escapeHtml(section.id)}">
+        <h2>${escapeHtml(section.title)}</h2>
+${section.examples.map((example) => renderExample(section.id, example)).join('\n')}
+      </section>`,
+  ).join('\n')
+}
+
+function renderNav() {
+  const items = SECTIONS.map(
+    (section) =>
+      `        <li><a href="#${escapeHtml(section.id)}">${escapeHtml(section.title)}</a></li>`,
+  ).join('\n')
+  return `
+        <li><a href="#overview">Overview</a></li>
+        <li><a href="#core-model">Core model</a></li>
+${items}
+        <li><a href="#api">API</a></li>
+        <li><a href="#install">Install</a></li>`
+}
+
+const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>logic.js — miniKanren in JavaScript</title>
+    <meta
+      name="description"
+      content="A TypeScript implementation of a modified version of miniKanren, a logic programming language embedded in JavaScript."
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="#top">logic.js</a>
+        <span class="version">v${escapeHtml(VERSION)}</span>
+        <nav class="topnav">
+          <a href="https://github.com/shd101wyy/logic.js">GitHub</a>
+          <a href="https://www.npmjs.com/package/logic_js">npm</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="layout" id="top">
+      <aside class="sidebar">
+        <nav aria-label="Contents">
+          <ul>
+${renderNav()}
+          </ul>
+        </nav>
+      </aside>
+
+      <main id="content">
+        <h1>miniKanren in JavaScript</h1>
+        <p class="lede">
+          <code>logic.js</code> is a TypeScript implementation of a modified
+          version of <a href="http://minikanren.org/">miniKanren</a>, a logic
+          programming language embedded in JavaScript. You describe
+          <em>relations</em> — what must be true — and <code>run</code> searches
+          for the values that make them true.
+        </p>
+        <p class="hint">
+          Every example below runs against the real library build. Press
+          <strong>Run</strong> to execute it in your browser.
+        </p>
+
+        <section id="overview">
+          <h2>Overview</h2>
+          <p>
+            A logic program takes an expression containing unknowns and finds
+            values for those unknowns that make the expression true. For
+            example, either <code>x</code> is the first element of
+            <code>["banana", "orange", "apple"]</code>, or <code>x</code> is
+            <code>1</code>. Both <code>"banana"</code> and <code>1</code> are
+            solutions.
+          </p>
+          <p>
+            The unknowns are <dfn>logic variables</dfn> (<code>lvar</code>s).
+            The library is deliberately small: <code>eq</code>,
+            <code>and</code>, <code>or</code> and <code>run</code> form the
+            core, with relations for lists, arithmetic and type checks layered
+            on top.
+          </p>
+        </section>
+
+        <section id="core-model">
+          <h2>Core model</h2>
+          <p>
+            While a program runs, the library records which logic variables
+            have been given which values in a <dfn>substitution map</dfn>. Two
+            operations drive everything:
+          </p>
+          <dl class="concepts">
+            <dt>walk</dt>
+            <dd>
+              Look a term up in the substitution map, following chains of
+              variable-to-variable bindings until a value or an unbound
+              variable is reached.
+            </dd>
+            <dt>unify</dt>
+            <dd>
+              Extend the substitution map so that two terms become equal.
+              Unification fails — and the goal produces no solution — when the
+              terms cannot be made equal.
+            </dd>
+          </dl>
+          <p>
+            A <dfn>goal</dfn> is a generator that consumes a substitution map
+            and yields extended maps. <code>and</code> threads each solution
+            into the next goal; <code>or</code> tries each clause from the same
+            starting map.
+          </p>
+          <table class="mapping">
+            <caption>Core miniKanren and its JavaScript equivalent</caption>
+            <thead>
+              <tr><th>Scheme</th><th>logic.js</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>==</code></td><td><code>eq</code></td></tr>
+              <tr><td><code>conde</code></td><td><code>or</code></td></tr>
+              <tr><td><code>fresh</code></td><td>a function returning a goal</td></tr>
+              <tr><td><code>run</code></td><td><code>run</code></td></tr>
+            </tbody>
+          </table>
+        </section>
+
+${renderSections()}
+
+        <section id="api">
+          <h2>API</h2>
+          <p>
+            See the <a href="https://github.com/shd101wyy/logic.js#api">README</a>
+            for the full reference and type signatures.
+          </p>
+          <table class="api">
+            <thead>
+              <tr><th>Export</th><th>Description</th></tr>
+            </thead>
+            <tbody>
+${API_ROWS.map(
+  ([name, description]) =>
+    `              <tr><td><code>${escapeHtml(name)}</code></td><td>${escapeHtml(description)}</td></tr>`,
+).join('\n')}
+            </tbody>
+          </table>
+        </section>
+
+        <section id="install">
+          <h2>Install</h2>
+          <pre class="snippet"><code>npm install logic_js</code></pre>
+          <p>Node.js, both module systems:</p>
+          <pre class="snippet"><code>import { lvar, run, eq } from 'logic_js'
+// or
+const { lvar, run, eq } = require('logic_js')</code></pre>
+          <p>In the browser, load the global build:</p>
+          <pre class="snippet"><code>&lt;script src="https://cdn.jsdelivr.net/npm/logic_js/dist/logic.global.min.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+  const { lvar, run, eq } = logic
+&lt;/script&gt;</code></pre>
+          <p class="muted">
+            Each snippet on this page is verified against this build by
+            <code>npm run check:docs</code>.
+          </p>
+        </section>
+
+        <footer>
+          <p>
+            Built from the <code>logic.js</code> source. Released under the MIT
+            license.
+          </p>
+        </footer>
+      </main>
+    </div>
+
+    <script src="logic.global.min.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
+`
+
+const css = `:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #1b1f24;
+  --muted: #5b646e;
+  --border: #e3e7eb;
+  --panel: #f6f8fa;
+  --accent: #2563eb;
+  --ok-bg: #ecfdf3;
+  --ok-fg: #0d6b34;
+  --err-bg: #fef2f2;
+  --err-fg: #b42318;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117;
+    --fg: #e6edf3;
+    --muted: #9aa4af;
+    --border: #262d36;
+    --panel: #161b22;
+    --accent: #6ea8fe;
+    --ok-bg: #0f2a1b;
+    --ok-fg: #7ee2a8;
+    --err-bg: #2d1416;
+    --err-fg: #ff9b9b;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+a { color: var(--accent); }
+.skip {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  background: var(--bg);
+  padding: .5rem 1rem;
+  z-index: 10;
+}
+.skip:focus { left: .5rem; top: .5rem; }
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+.topbar-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: .65rem 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+.brand {
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 1.05rem;
+  text-decoration: none;
+  color: var(--fg);
+}
+.version {
+  font-family: var(--mono);
+  font-size: .78rem;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: .05rem .5rem;
+}
+.topnav { margin-left: auto; display: flex; gap: 1rem; font-size: .9rem; }
+
+.layout {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 2.5rem;
+  align-items: start;
+}
+.sidebar {
+  position: sticky;
+  top: 3.6rem;
+  max-height: calc(100vh - 4.5rem);
+  overflow-y: auto;
+  padding: 2rem 0;
+  font-size: .92rem;
+}
+.sidebar ul { list-style: none; margin: 0; padding: 0; }
+.sidebar li { margin: .1rem 0; }
+.sidebar a {
+  display: block;
+  padding: .3rem .6rem;
+  border-radius: 6px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.sidebar a:hover { background: var(--panel); color: var(--fg); }
+
+main { padding: 2rem 0 4rem; min-width: 0; }
+h1 { font-size: 2.1rem; line-height: 1.2; letter-spacing: -.02em; margin: 0 0 1rem; }
+h2 {
+  font-size: 1.35rem;
+  margin: 2.75rem 0 .85rem;
+  padding-top: .5rem;
+  border-top: 1px solid var(--border);
+  letter-spacing: -.01em;
+}
+section:first-of-type h2 { border-top: 0; padding-top: 0; }
+h3 { font-size: 1rem; margin: 1.75rem 0 .5rem; }
+.lede { font-size: 1.08rem; color: var(--muted); }
+.hint {
+  border-left: 3px solid var(--accent);
+  background: var(--panel);
+  padding: .7rem .95rem;
+  border-radius: 0 6px 6px 0;
+  font-size: .93rem;
+}
+code {
+  font-family: var(--mono);
+  font-size: .9em;
+  background: var(--panel);
+  border-radius: 4px;
+  padding: .1em .32em;
+}
+pre {
+  font-family: var(--mono);
+  font-size: .85rem;
+  line-height: 1.55;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: .9rem 1rem;
+  overflow-x: auto;
+  margin: .5rem 0;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+.code { position: relative; }
+.code-actions {
+  position: absolute;
+  top: .5rem;
+  right: .5rem;
+}
+.run {
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 600;
+  padding: .25rem .7rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+.run:hover { border-color: var(--accent); color: var(--accent); }
+.run:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.result { white-space: pre-wrap; }
+.result.ok { background: var(--ok-bg); border-color: transparent; color: var(--ok-fg); }
+.result.err { background: var(--err-bg); border-color: transparent; color: var(--err-fg); }
+.example { margin: 1.25rem 0 1.75rem; }
+.concepts { margin: 0; }
+.concepts dt { font-family: var(--mono); font-weight: 700; margin-top: .75rem; }
+.concepts dd { margin: .15rem 0 0 1.25rem; color: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; margin: .75rem 0; }
+caption { text-align: left; color: var(--muted); font-size: .85rem; padding-bottom: .4rem; }
+th, td { text-align: left; padding: .5rem .65rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { font-size: .82rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.snippet { background: var(--panel); }
+.muted { color: var(--muted); font-size: .92rem; }
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: .88rem;
+}
+@media (max-width: 860px) {
+  .layout { grid-template-columns: 1fr; gap: 0; }
+  .sidebar {
+    position: static;
+    max-height: none;
+    border-bottom: 1px solid var(--border);
+    padding: 1rem 0;
+  }
+  .sidebar ul { display: flex; flex-wrap: wrap; gap: .25rem; }
+}
+`
+
+const app = `(function () {
+  'use strict'
+
+  var NAMES = ${JSON.stringify(EXAMPLE_NAMES)}
+  var DESTRUCTURE = 'const { ' + NAMES.join(', ') + ' } = logic\\n'
+
+  var EXAMPLES = ${JSON.stringify(
+    Object.fromEntries(
+      SECTIONS.flatMap((section) =>
+        section.examples.map((example) => [example.id, example.body]),
+      ),
+    ),
+  )}
+
+  function compile(body) {
+    // eslint-disable-next-line no-new-func
+    return new Function('logic', DESTRUCTURE + body)
+  }
+
+  function format(value) {
+    return JSON.stringify(value, null, 2)
+  }
+
+  document.querySelectorAll('button.run').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var id = button.getAttribute('data-example')
+      var output = document.querySelector('[data-result-for="' + id + '"]')
+      var body = EXAMPLES[id]
+      output.hidden = false
+      try {
+        var fn = compile(body)
+        output.textContent = format(fn(window.logic))
+        output.className = 'result ok'
+      } catch (error) {
+        output.textContent = 'Error: ' + (error && error.message ? error.message : error)
+        output.className = 'result err'
+      }
+    })
+  })
+})()
+`
+
+rmSync(out, { recursive: true, force: true })
+mkdirSync(out, { recursive: true })
+writeFileSync(resolve(out, 'index.html'), html)
+writeFileSync(resolve(out, 'styles.css'), css)
+writeFileSync(resolve(out, 'app.js'), app)
+cpSync(
+  resolve(root, 'dist/logic.global.min.js'),
+  resolve(out, 'logic.global.min.js'),
+)
+writeFileSync(resolve(out, '.nojekyll'), '')
+
+console.log(`site generated in ${out}`)
+console.log(`  examples: ${SECTIONS.reduce((n, s) => n + s.examples.length, 0)}`)
