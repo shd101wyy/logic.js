@@ -125,7 +125,10 @@ function renderPlayground() {
           <div class="playground">
             <div class="playground-input">
               <label class="visually-hidden" for="playground-code">Playground script</label>
-              <textarea id="playground-code" spellcheck="false" autocomplete="off" autocapitalize="off">${escapeHtml(starter)}</textarea>
+              <div class="editor">
+                <pre class="editor-highlight" id="playground-highlight" aria-hidden="true"></pre>
+                <textarea id="playground-code" spellcheck="false" autocomplete="off" autocapitalize="off">${escapeHtml(starter)}</textarea>
+              </div>
               <div class="playground-actions">
                 <button type="button" id="playground-run" class="primary">Run</button>
                 <button type="button" id="playground-reset">Reset</button>
@@ -505,6 +508,21 @@ th { font-size: .82rem; text-transform: uppercase; letter-spacing: .04em; color:
 }
 .snippet .shiki { margin: 0; }
 
+/* Editor token colors, sampled from Shiki's github-light / github-dark so
+   the overlay matches the static code blocks exactly. */
+.editor-highlight .tok-comment { color: #6a737d; font-style: italic; }
+.editor-highlight .tok-keyword { color: #d73a49; }
+.editor-highlight .tok-string { color: #032f62; }
+.editor-highlight .tok-number { color: #005cc5; }
+.editor-highlight .tok-call { color: #6f42c1; }
+@media (prefers-color-scheme: dark) {
+  .editor-highlight .tok-comment { color: #6a737d; }
+  .editor-highlight .tok-keyword { color: #f97583; }
+  .editor-highlight .tok-string { color: #9ecbff; }
+  .editor-highlight .tok-number { color: #79b8ff; }
+  .editor-highlight .tok-call { color: #b392f0; }
+}
+
 /* Playground */
 .playground {
   display: grid;
@@ -513,20 +531,55 @@ th { font-size: .82rem; text-transform: uppercase; letter-spacing: .04em; color:
   align-items: start;
 }
 .playground-input { display: flex; flex-direction: column; gap: .5rem; }
+/* Editor: a highlighted <pre> sits behind a transparent textarea. Both use
+   identical box metrics, font and padding so the caret lines up with the
+   painted tokens. */
+.editor {
+  position: relative;
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.editor:focus-within { border-color: var(--accent); }
+.editor-highlight,
 #playground-code {
-  width: 100%;
-  min-height: 15rem;
-  resize: vertical;
+  margin: 0;
+  padding: .9rem 1rem;
+  border: 0;
   font-family: var(--mono);
   font-size: .85rem;
   line-height: 1.55;
-  color: var(--fg);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: .9rem 1rem;
+  letter-spacing: normal;
   tab-size: 2;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+  box-sizing: border-box;
 }
+.editor-highlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: auto;
+  color: var(--fg);
+  background: transparent;
+  border-radius: 0;
+}
+#playground-code {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 15rem;
+  resize: vertical;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--fg);
+  overflow: auto;
+}
+/* Keep the selection readable while the text itself is invisible. */
+#playground-code::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 #playground-code:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -638,6 +691,7 @@ const app = `(function () {
   // without freezing the page.
   var LIMIT_MS = 2000
   var codeEl = document.getElementById('playground-code')
+  var highlightEl = document.getElementById('playground-highlight')
   var runEl = document.getElementById('playground-run')
   var resetEl = document.getElementById('playground-reset')
   var statusEl = document.getElementById('playground-status')
@@ -645,6 +699,100 @@ const app = `(function () {
   var starterSource = codeEl.value
   var worker = null
   var timer = null
+
+  /**
+   * Small JavaScript highlighter for the editor overlay.
+   *
+   * This is intentionally not a full parser: it tokenizes comments, strings,
+   * numbers, keywords and identifiers well enough to mirror the static
+   * blocks, in a few hundred bytes. Prism or Shiki would add a runtime
+   * dependency to an otherwise dependency-free page.
+   */
+  var KEYWORDS = [
+    'const', 'let', 'var', 'function', 'return', 'if', 'else', 'for', 'while',
+    'do', 'break', 'continue', 'new', 'class', 'extends', 'super', 'this',
+    'typeof', 'instanceof', 'in', 'of', 'try', 'catch', 'finally', 'throw',
+    'switch', 'case', 'default', 'delete', 'void', 'yield', 'await', 'async',
+    'true', 'false', 'null', 'undefined',
+  ]
+
+  // Small JavaScript highlighter for the editor overlay. It tokenizes
+  // comments, strings, numbers, keywords and call sites rather than parsing,
+  // which is enough to mirror the static blocks. Prism or Shiki would add a
+  // runtime dependency to an otherwise dependency-free page.
+  var KEYWORDS = [
+    'const', 'let', 'var', 'function', 'return', 'if', 'else', 'for', 'while',
+    'do', 'break', 'continue', 'new', 'class', 'extends', 'super', 'this',
+    'typeof', 'instanceof', 'in', 'of', 'try', 'catch', 'finally', 'throw',
+    'switch', 'case', 'default', 'delete', 'void', 'yield', 'await', 'async',
+    'true', 'false', 'null', 'undefined',
+  ]
+
+  var TOKEN = new RegExp(
+    [
+      // line comment
+      '(\\\\/\\\\/[^\\\\n]*)',
+      // block comment
+      '(\\\\/\\\\*[\\\\s\\\\S]*?\\\\*\\\\/)',
+      // string literal
+      '(\\u0027(?:[^\\u0027\\\\\\n]|\\\\.)*\\u0027|\\u0022(?:[^\\u0022\\\\\\n]|\\\\.)*\\u0022)',
+      // number
+      '(\\\\b\\\\d+(?:\\\\.\\\\d+)?\\\\b)',
+      // keyword
+      '(\\\\b(?:' + KEYWORDS.join('|') + ')\\\\b)',
+      // identifier immediately followed by (
+      '(\\\\b[A-Za-z_$][\\\\w$]*(?=\\\\s*\\\\())',
+    ].join('|'),
+    'g',
+  )
+
+  function escapeHtml(text) {
+    return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+  }
+
+  function classify(match, comment, block, string, number, keyword, call) {
+    if (comment || block) return 'tok-comment'
+    if (string) return 'tok-string'
+    if (number) return 'tok-number'
+    if (keyword) return 'tok-keyword'
+    if (call) return 'tok-call'
+    return ''
+  }
+
+  function highlight(source) {
+    var out = ''
+    var last = 0
+    var match
+    TOKEN.lastIndex = 0
+    while ((match = TOKEN.exec(source))) {
+      out += escapeHtml(source.slice(last, match.index))
+      var cls = classify.apply(null, match)
+      var text = escapeHtml(match[0])
+      out += cls ? '<span class="' + cls + '">' + text + '</span>' : text
+      last = match.index + match[0].length
+      // Guard against a zero-length match looping forever.
+      if (match[0].length === 0) TOKEN.lastIndex++
+    }
+    out += escapeHtml(source.slice(last))
+    // A trailing newline keeps the highlighted block as tall as the textarea.
+    return out + '\\n'
+  }
+
+  function syncHighlight() {
+    highlightEl.innerHTML = highlight(codeEl.value)
+    highlightEl.scrollTop = codeEl.scrollTop
+    highlightEl.scrollLeft = codeEl.scrollLeft
+  }
+
+  codeEl.addEventListener('input', syncHighlight)
+  codeEl.addEventListener('scroll', function () {
+    highlightEl.scrollTop = codeEl.scrollTop
+    highlightEl.scrollLeft = codeEl.scrollLeft
+  })
+  syncHighlight()
 
   function disposeWorker() {
     if (worker) {
@@ -698,6 +846,7 @@ const app = `(function () {
   resetEl.addEventListener('click', function () {
     disposeWorker()
     codeEl.value = starterSource
+    syncHighlight()
     outputEl.textContent = 'Press Run to execute.'
     outputEl.className = 'result playground-output'
     runEl.disabled = false
